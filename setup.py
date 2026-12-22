@@ -45,9 +45,12 @@ setup(
         'plone.restapi',
         'plone.schema',
         'Products.CMFPlone>=6.0',
-        # db.writer inserts accepted applications into PostgreSQL. The binary
-        # wheel needs no libpq or compiler on the server.
-        'psycopg2-binary',
+        # db.writer inserts accepted applications into PostgreSQL. Plain
+        # psycopg2, not psycopg2-binary: the Plone project image already
+        # builds psycopg2 for RelStorage, and the two packages install the
+        # same module over each other. Wheels exist for Windows and macOS;
+        # on Linux it builds against libpq (libpq-dev, python3-dev).
+        'psycopg2',
     ],
     extras_require={
         'test': [
