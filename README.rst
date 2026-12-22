@@ -51,7 +51,9 @@ program is implied by the table, which is why ``field_map.table_for(program)``
 has to travel alongside the row.
 
 Our team owns the field mapping (``src/c_step_intake/db/field_map.py`` and
-``docs/field_mapping.md``). IT owns the write into PostgreSQL.
+``docs/field_mapping.md``) and the insert itself (``db/writer.py``; see
+"Database write on acceptance" below). IT owns the database and the table
+schema.
 
 
 Current status
@@ -144,6 +146,50 @@ Existing sites need the **1001 upgrade step** (Site Setup -> Add-ons) to get
 the registry record.
 
 
+Database write on acceptance
+============================
+
+When an application is **accepted**, by staff or by the eligibility rules,
+the add-on inserts its row (``db.serializer.to_row``) into the program's
+table (``field_map.table_for``)::
+
+    INSERT INTO "step_student" (...) VALUES (...)
+    ON CONFLICT ("student_id") DO NOTHING
+
+The database owns the row once it exists, so accepting the same application
+again (after a reopen) leaves it unchanged. ``student_id`` must have a unique
+constraint or be the primary key.
+
+The insert is part of the same transaction as the accept. If PostgreSQL
+cannot be reached, refuses the row or fails to commit, the accept is rolled
+back: the application stays where it was, the staff member sees an error and
+can try again, and n8n is not told. An accepted application therefore always
+has a row. PostgreSQL commits last, after the ZODB has voted, so an aborted
+accept never leaves a row behind.
+
+Failures are logged with the object path, the table and the PostgreSQL error
+code and column (for example ``SQLSTATE 22P02, column_name=zip_code``), never
+the error text, which can quote applicant data.
+
+Configuration:
+
+- **Connection string:** environment variable ``C_STEP_INTAKE_DB_DSN`` on the
+  backend, a libpq connection string such as
+  ``postgresql://intake_writer:...@db.example.edu/step``. It is kept out of
+  the registry so the password is never stored in the ZODB. If it is unset,
+  accepts go through without a row and a warning is logged on each one, so
+  **production must set it**.
+- **Database account:** needs ``INSERT`` on ``step_student`` (and
+  ``cstep_student`` once it exists) and nothing else.
+- **Timeouts:** 5 seconds to connect and 5 seconds per statement, because
+  the staff member's click waits for the insert.
+
+Before go-live, IT must change ``zip_code`` to ``text`` (see
+``docs/field_mapping.md`` section 7). Until then, a ZIP+4 is refused, so
+that application cannot be accepted, and a leading zero (``06390``) is
+silently dropped.
+
+
 Enabling CSTEP
 ==============
 
@@ -163,8 +209,9 @@ Do these **before** applying the profile in production:
    entry is provisional and unchecked. Update ``docs/field_mapping.md`` to
    match, and tell IT which columns need adding or retyping (as section 7 does
    for STEP).
-3. **Have IT extend the PostgreSQL write to the CSTEP table.** The write must
-   use ``field_map.table_for('cstep')``.
+3. **Check the insert against the CSTEP table.** ``db/writer.py`` already
+   writes CSTEP rows to ``field_map.table_for('cstep')``. Until that table
+   exists, accepting a CSTEP application fails and is rolled back.
 4. **Define the CSTEP eligibility criteria.** ``eligibility/rules.py``
    currently only checks completeness and sends every complete application
    to ``manual_review``. Record the CSTEP-specific questions and answers in

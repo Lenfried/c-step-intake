@@ -4,7 +4,8 @@
 Two outputs, one mapping:
 
 ``to_payload`` keys values by Plone field name and feeds the eligibility rules.
-``to_row`` keys the same values by PostgreSQL column name and is what IT reads.
+``to_row`` keys the same values by PostgreSQL column name and is what
+``db.writer`` inserts.
 
 Both derive from the same object, so the rules and the database row can never
 disagree about what an applicant answered.

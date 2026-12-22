@@ -1,7 +1,7 @@
 # Plone → PostgreSQL field mapping
 
 **Status:** reconciled against the live `step_student` table (STEP), draft (CSTEP)
-**Owners:** STEP/CSTEP dev team (mapping) · IT (the write itself)
+**Owners:** STEP/CSTEP dev team (mapping and the insert) · IT (database and table schema)
 **Source of truth:** [`src/c_step_intake/db/field_map.py`](../src/c_step_intake/db/field_map.py)
 
 This document is the human-readable view of `field_map.py`. If the two ever
@@ -14,8 +14,10 @@ program-mismatched columns.
 
 ## 1. Scope and ownership
 
-We produce a row; IT writes it. Nothing in this add-on opens a database
-connection.
+We produce the row and insert it when an application is accepted
+(`db/writer.py`); IT owns the database and the table schema. The insert is part
+of the accept's transaction, so if it fails the accept is rolled back. See
+"Database write on acceptance" in the README for configuration.
 
 ```
 applicant → Plone form → submit → eligibility rules → workflow state
@@ -23,8 +25,9 @@ applicant → Plone form → submit → eligibility rules → workflow state
                                                           ▼
                                         db.serializer.to_row(obj)
                                               │
-                                              └→ { column: value, ... }  → IT
-                                                 into field_map.table_for(program)
+                                              └→ { column: value, ... }
+                                                 db.writer: INSERT into
+                                                 field_map.table_for(program)
 ```
 
 `to_row()` returns a plain dict keyed by the column names below. The same
@@ -59,7 +62,7 @@ retried rather than dropped. This choice does not affect any column below.
   `field_map.table_for(program)` is how the destination travels with the row.
 - **A row is written only on acceptance.** Undecided and rejected
   applications stay in Plone and never reach the table, so `step_student`
-  holds accepted students only. The hand-off fires on the `accept`
+  holds accepted students only. The insert runs on the `accept`
   transition, not on submit.
 - **The database owns the row afterwards.** The hand-off must **insert, never
   update** (`INSERT ... ON CONFLICT (student_id) DO NOTHING`), so a retried or

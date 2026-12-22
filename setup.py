@@ -45,6 +45,9 @@ setup(
         'plone.restapi',
         'plone.schema',
         'Products.CMFPlone>=6.0',
+        # db.writer inserts accepted applications into PostgreSQL. The binary
+        # wheel needs no libpq or compiler on the server.
+        'psycopg2-binary',
     ],
     extras_require={
         'test': [

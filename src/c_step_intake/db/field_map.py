@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Declarative mapping from Plone fields to PostgreSQL columns.
 
-This module is the single source of truth for the mapping. Our team owns it;
-IT owns the write itself. It deliberately imports nothing from Plone so it can
-be read, diffed and unit-tested as plain data -- values for derived columns are
-supplied by ``serializer.DERIVED``.
+This module is the single source of truth for the mapping. Our team owns it
+and the insert that uses it (``db.writer``). It deliberately imports nothing
+from Plone so it can be read, diffed and unit-tested as plain data -- values
+for derived columns are supplied by ``serializer.DERIVED``.
 
 Each program writes to its **own** table (see :data:`TABLES`), so there is no
 ``program`` discriminator column: the program is implied by which table the
-row goes to, which is why the hand-off needs ``table_for(program)`` alongside
+row goes to, which is why the insert needs ``table_for(program)`` alongside
 the row itself.
 
 A row is written only when an application is **accepted**. Undecided and
